@@ -1,0 +1,8 @@
+{
+    "name": "kyob/lms-alfa-demand-import-plugin",
+    "description": "Plugin LMS-PLUS: import zapotrzebowań z internet.gov.pl (XLSX) do terminarza",
+    "license": "GPL-2.0-only",
+    "require": {
+        "php": ">=8.1"
+    }
+}

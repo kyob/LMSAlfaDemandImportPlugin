@@ -1,0 +1,180 @@
+{extends file="layout.html"}
+{block name=title}LMS: {$layout.pagetitle|striphtml}{/block}
+{block name=module_content}
+<!--// LMSAlfaDemandImportPlugin //-->
+<h1>{$layout.pagetitle}</h1>
+
+{if $error}
+	<div class="bold red">
+		{foreach $error as $message}
+			<div>{$message|escape}</div>
+		{/foreach}
+	</div>
+	<br>
+{/if}
+
+{if $created}
+	<p class="bold">{trans('Events created: $a', $created|@count)}</p>
+	<ul>
+		{foreach $created as $event}
+			<li><a href="?m=eventinfo&amp;id={$event.id|escape}">#{$event.id|escape}</a> {$event.title|escape}</li>
+		{/foreach}
+	</ul>
+{/if}
+
+<p>
+	{trans("XLSX reports come from the internet.gov.pl website:")}
+	<a href="https://internet.gov.pl/demand_notifications/" target="_blank" rel="noopener noreferrer">https://internet.gov.pl/demand_notifications/</a>
+</p>
+
+<form method="post" action="?m=demandimport" enctype="multipart/form-data">
+	<input type="hidden" name="action" value="upload">
+	<input type="hidden" name="csrf" value="{$csrf|escape}">
+	<table class="lmsbox">
+		<tbody>
+			<tr>
+				<td class="bold nobr">{trans("XLSX file")}</td>
+				<td><input type="file" name="file" accept=".xlsx" required></td>
+				<td><button type="submit" class="lms-ui-button">{trans("Show preview")}</button></td>
+			</tr>
+		</tbody>
+	</table>
+</form>
+
+{if $rows}
+<br>
+<form method="post" action="?m=demandimport" name="demandimport" id="demandimport">
+	<input type="hidden" name="action" value="save">
+	<input type="hidden" name="csrf" value="{$csrf|escape}">
+	<input type="hidden" name="batch" value="{$batch.id|escape}">
+	<p>
+		<span class="bold">{$batch.filename|escape}</span> &mdash; {trans('Demands: $a', $rows|@count)}
+	</p>
+	<p>
+		<span class="bold">{trans("Users for all selected:")}</span>
+		<select id="demand-all-users" class="lms-ui-multiselect" multiple data-default-value="{trans("- select user -")}">
+			{foreach $userlist as $user}
+				<option value="{$user.id|escape}">{$user.rname|escape} ({$user.login|escape})</option>
+			{/foreach}
+		</select>
+		<button type="button" class="lms-ui-button" id="demand-apply-users">{trans("Apply")}</button>
+	</p>
+	<p>
+		<span class="bold">{trans("Begin for all selected:")}</span>
+		<input type="text" class="lms-ui-datetime" id="demand-start" value="{$now|escape}" size="16">
+		{trans("every")} <input type="number" id="demand-interval" value="30" min="0" max="1440" step="5" style="width: 6em"> {trans("minutes")}
+		<button type="button" class="lms-ui-button" id="demand-apply-begin">{trans("Apply")}</button>
+	</p>
+	<table class="lmsbox lms-ui-background-cycle">
+		<thead>
+			<tr>
+				<th><input type="checkbox" id="demand-check-all" title="{trans("Select all")}"></th>
+				<th>#</th>
+				<th>{trans("Reported")}</th>
+				<th>{trans("Requester and address")}</th>
+				<th>{trans("Customer and network")}</th>
+				<th>{trans("Event title")}</th>
+				<th>{trans("Begin and type")}</th>
+				<th>{trans("Users")}</th>
+			</tr>
+		</thead>
+		<tbody>
+			{foreach $rows as $i => $row}
+				<tr class="highlight">
+					<td><input type="checkbox" class="demand-import" name="row[{$i}][import]" value="1"{if $row.import} checked{/if}></td>
+					<td>{$i+1}</td>
+					<td class="nobr">
+						{$row.reported|escape}
+						{if $row.existing}
+							<br><a class="bold red" href="?m=eventinfo&amp;id={$row.existing|escape}" target="_blank">{trans('Already imported: #$a', $row.existing)}</a>
+						{/if}
+					</td>
+					<td>
+						<span class="bold">{$row.name|escape}</span><br>
+						{$row.address|escape}<br>
+						{$row.phone|escape}{if $row.email}<br>{$row.email|escape}{/if}
+						{if $row.map}<br><a href="{$row.map|escape}" target="_blank" rel="noopener noreferrer">{trans("Show on map")}</a>{/if}
+						{if $row.repeated}<br><span class="bold red">{trans('Same address in rows: $a', $row.repeated)}</span>{/if}
+						{foreach $row.earlier as $eventid}
+							<br><a class="bold red" href="?m=eventinfo&amp;id={$eventid|escape}" target="_blank">{trans('Earlier demand for this address: #$a', $eventid)}</a>
+						{/foreach}
+					</td>
+					<td>
+						{if $row.match.candidates}
+							<select name="row[{$i}][custid]">
+								<option value="0">{trans("- no customer -")}</option>
+								{foreach $row.match.candidates as $customer}
+									<option value="{$customer.id|escape}"{if $row.custid == $customer.id} selected{/if}>#{$customer.id|escape} {$customer.name|escape} ({$customer.label|escape}{if isset($cstatuses[$customer.status])}; {$cstatuses[$customer.status].singularlabel|escape}{/if})</option>
+								{/foreach}
+							</select><br>
+							{foreach $row.match.candidates as $customer}
+								<a href="?m=customerinfo&amp;id={$customer.id|escape}" target="_blank">#{$customer.id|escape}</a>
+							{/foreach}
+							<br>
+						{else}
+							{trans("No matching customer")}<br>
+						{/if}
+						{trans('Customers in building: $a', $row.match.building)}<br>
+						{if $row.street}{trans('Customers on street: $a', $row.match.street)}{else}{trans('Customers in village: $a', $row.match.street)}{/if}
+					</td>
+					<td><input type="text" name="row[{$i}][title]" value="{$row.title|escape}" size="45" maxlength="255"></td>
+					<td class="nobr">
+						<input type="text" class="lms-ui-datetime" name="row[{$i}][begin]" value="{$row.begin|escape}" size="16"><br>
+						<select name="row[{$i}][type]">
+							{foreach $eventtypes as $key => $type}
+								<option value="{$key|escape}"{if $row.type == $key} selected{/if}>{$type|escape}</option>
+							{/foreach}
+						</select>
+					</td>
+					<td class="nobr">
+						<select name="row[{$i}][users][]" class="lms-ui-multiselect demand-users" multiple data-default-value="{trans("- select user -")}">
+							{foreach $userlist as $user}
+								<option value="{$user.id|escape}"{if in_array($user.id, $row.users)} selected{/if}>{$user.rname|escape} ({$user.login|escape})</option>
+							{/foreach}
+						</select>
+					</td>
+				</tr>
+			{/foreach}
+			<tr>
+				<td colspan="8" class="right">
+					<input type="hidden" name="complete" value="1">
+					<button type="submit" class="lms-ui-button" id="demand-save">{trans("Save")}</button>
+					<a class="lms-ui-button" href="?m=demandimport&amp;cancel=1">{trans("Cancel")}</a>
+				</td>
+			</tr>
+		</tbody>
+	</table>
+</form>
+<script>
+$(function() {
+	$('#demand-check-all').on('change', function() {
+		$('.demand-import').prop('checked', this.checked);
+	});
+	$('#demand-apply-users').on('click', function() {
+		var users = $('#demand-all-users').val() || [];
+		$('.demand-import:checked').closest('tr').find('select.demand-users')
+			.val(users).trigger('lms:multiselect:updated');
+	});
+	$('#demand-apply-begin').on('click', function() {
+		var m = /^(\d{literal}{4}{/literal})\/(\d\d)\/(\d\d) (\d\d):(\d\d)$/.exec($('#demand-start').val().trim());
+		if (!m) {
+			$('#demand-start').focus();
+			return;
+		}
+		var interval = Math.max(0, parseInt($('#demand-interval').val(), 10) || 0);
+		function pad(n) {
+			return (n < 10 ? '0' : '') + n;
+		}
+		$('.demand-import:checked').closest('tr').find('input[name$="[begin]"]').each(function(k) {
+			var d = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5] + k * interval);
+			$(this).val(d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate())
+				+ ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()));
+		});
+	});
+	$('#demandimport').on('submit', function() {
+		$('#demand-save').prop('disabled', true);
+	});
+});
+</script>
+{/if}
+{/block}
