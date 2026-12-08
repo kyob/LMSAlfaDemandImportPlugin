@@ -1,0 +1,17 @@
+parameters:
+    level: 5
+    phpVersion: 80100
+    paths:
+        - .
+    # Rdzeń LMS i biblioteki tylko do rozpoznania klas; CI pobiera je obok repo.
+    scanDirectories:
+        - ../lms-core/lib
+        - ../scan-deps/vendor
+    scanFiles:
+        - ../lms-core/lib/definitions.php
+        - ../lms-core/index.php
+    ignoreErrors:
+        # Moduły LMS dostają $SESSION, $SMARTY, $LMS, $DB jako zmienne globalne z index.php.
+        -
+            identifier: variable.undefined
+            path: modules/*
